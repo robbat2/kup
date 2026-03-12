@@ -30,6 +30,8 @@
 #		- updates the current signature blob (follows immediately)
 # PUT pathname
 #		- installs the current data blob as <pathname>
+# PUTRAW pathname
+#		- installs the current data blob as <pathname> without recompression
 # MKDIR pathname
 #		- creates a new directory
 # MOVE old-path new-path
@@ -903,6 +905,69 @@ sub put_file(@)
 	cleanup();
 }
 
+sub putraw_file(@)
+{
+	my @args = @_;
+
+	if (scalar(@args) != 1) {
+		fatal("Bad PUTRAW command");
+	}
+
+	my($file) = @args;
+
+	if (!$have_data) {
+		fatal("PUTRAW without DATA");
+	}
+	if (!$have_sign) {
+		fatal("PUTRAW without SIGN");
+	}
+
+	if (!signature_valid()) {
+		fatal("Signature invalid");
+	}
+
+	if (!is_valid_filename($file)) {
+		fatal("Invalid filename in PUTRAW command");
+	}
+
+	if ($file =~ /\.sign$/) {
+		fatal("$file: Target filename cannot end in .sign");
+	}
+
+	make_timestamps_match();
+
+	# Log SHA256 of the raw (as-uploaded) file
+	my $sha = Digest::SHA->new('sha256');
+	print STDERR "\rCalculating sha256 for ".$file." ";
+	$sha->addfile($tmpdir.'/data');
+	syslog(LOG_NOTICE, "sha256: %s: %s", $file, $sha->hexdigest);
+	print STDERR "... logged.\n";
+
+	lock_tree();
+
+	foreach my $e ('', '.sign') {
+		if (-e $data_path.$file.$e && ! -f _) {
+			fatal("$file: Trying to overwrite a non-file");
+		}
+	}
+
+	my @install_ext = ('.sign', '');
+	my @undoes = ();
+	foreach my $e (@install_ext) {
+		my $target = $data_path.$file.$e;
+		if (!rename($tmpdir.'/data'.$e, $target)) {
+			my $err = $!;
+			unlink(@undoes);
+			$! = $err;
+			fatal("$file: Failed to install files: $!");
+		}
+		push(@undoes, $target);
+	}
+
+	unlock_tree();
+	cleanup();
+}
+
 sub do_mkdir(@)
 {
 	my @args = @_;
@@ -1305,6 +1370,8 @@ while (defined($line = get_command())) {
 		get_sign_data(@args);
 	} elsif ($cmd eq 'PUT') {
 		put_file(@args);
+	} elsif ($cmd eq 'PUTRAW') {
+		putraw_file(@args);
 	} elsif ($cmd eq 'MKDIR') {
 		do_mkdir(@args);
 	} elsif ($cmd eq 'MOVE' || $cmd eq 'LINK') {

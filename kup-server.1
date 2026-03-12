@@ -28,6 +28,12 @@ for specific tree access control. On the client side, a corresponding
 client-side utility
 .BR kup
 is used to initiate the connection and perform the uploads.
+.PP
+Uploaded files must be accompanied by a PGP detached signature.  For
+the \fBPUT\fP command the signature covers the uncompressed content and
+the server generates all configured compression formats.  For the
+\fBPUTRAW\fP command the signature covers the file exactly as uploaded,
+and the server stores it verbatim without recompression.
 .SH GLOBAL CONFIG
 .PP
 The configuration file for 
@@ -127,4 +133,5 @@ or (at your option) any later version; incorporated herein by
 reference.  There is NO warranty; not even for MERCHANTABILITY or
 FITNESS FOR A PARTICULAR PURPOSE.
 .SH "SEE ALSO"
-.BR kup (1)
+.BR kup (1),
+.BR kup-proto (5)
