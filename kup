@@ -93,6 +93,7 @@ sub usage($) {
 	print STDERR "   put local_file signature remote_path\n";
 	print STDERR "   put --tar [--prefix=] remote_tree ref signature remote_path\n";
 	print STDERR "   put --diff remote_tree ref1 ref2 signature remote_path\n";
+	print STDERR "   putraw local_file signature remote_path\n";
 	print STDERR "   mkdir remote_path\n";
 	print STDERR "   mv|move old_path new_path\n";
 	print STDERR "   ln|link old_path new_path\n";
@@ -474,6 +475,49 @@ sub cmd_put()
 	command('PUT', url_encode($remote));
 }
 
+# PUTRAW command - upload a file exactly as-is without recompression
+sub cmd_putraw()
+{
+	my $file = shift @args;
+
+	if ($file =~ /^-/) {
+		die "$0: unknown option to putraw command: $file\n";
+	}
+
+	# Upload the file as-is; force plain ('%') format so the server stores
+	# exactly the bytes we have locally without decompressing.
+	cat_file('DATA', $file, '%');
+
+	# Get the local filename without directory
+	my($vol, $dir, $file_tail);
+	($vol, $dir, $file_tail) = File::Spec->splitpath($file);
+
+	my $sign   = shift @args;
+	my $remote = shift @args;
+
+	if (!defined($remote)) {
+		usage(1);
+	}
+
+	# Allow trailing slash to use local filename
+	if ($remote =~ m:/$: && defined($file_tail)) {
+		$remote .= $file_tail;
+	}
+
+	my $xrt = $remote;
+	$remote = canonicalize_path($remote);
+	if (!is_valid_filename($remote)) {
+		die "$0: invalid pathname: $xrt\n";
+	}
+
+	if ($remote =~ /\.sign$/) {
+		die "$0: target filename cannot end in .sign\n";
+	}
+
+	cat_file('SIGN', $sign, undef);
+	command('PUTRAW', url_encode($remote));
+}
+
 # MKDIR command
 sub cmd_mkdir()
 {
@@ -601,6 +645,8 @@ sub process_commands()
 
 		if ($cmd eq 'put') {
 			cmd_put();
+		} elsif ($cmd eq 'putraw') {
+			cmd_putraw();
 		} elsif ($cmd eq 'mkdir') {
 			cmd_mkdir();
 		} elsif ($cmd eq 'move' || $cmd eq 'mv') {
